@@ -1,5 +1,8 @@
 pipeline {
     agent any
+    options {
+    skipDefaultCheckout(true)
+}
     tools {
         // Note: this should match with the tool name configured in your jenkins instance (JENKINS_URL/configureTools/)
         maven "MVN_HOME"
@@ -19,14 +22,29 @@ pipeline {
 	SCANNER_HOME = tool 'sonar_scanner'
     }
     stages {
-        stage("clone code") {
-            steps {
-                script {
-                    // Let's clone the source
-                    git 'https://github.com/betawins/sabear_simplecutomerapp.git';
-                }
-            }
-        }
+        stage("Git Clone") {
+             steps {
+                 echo 'Starting Git Clone Stage'
+                 checkout scm
+                 echo 'Git checkout completed successfully'
+                 sh '''
+                 echo "Current workspace:"
+                 pwd
+                 echo "Repository URL:"
+                 git remote get-url origin
+
+                 echo "Branch containing checked-out commit:"
+                 git branch -r --contains HEAD
+
+                 echo "Latest commit:"
+                 git log -1 --oneline
+
+                 echo "Repository files:"
+                 ls -la
+                '''
+    }
+}
+
         stage("mvn build") {
             steps {
                 script {
