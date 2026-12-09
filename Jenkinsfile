@@ -1,5 +1,8 @@
 pipeline {
-    agent any
+    agent any 
+    tools {
+    maven "MVN_HOME"
+}
 
     options {
         skipDefaultCheckout(true)
@@ -33,6 +36,24 @@ pipeline {
                 '''
             }
         }
+        stage("Maven compilation") {
+            steps {
+        echo 'Starting Maven Compilation'
+
+        sh '''
+            echo "Checking Maven version:"
+            mvn -version
+
+            echo "Checking Maven project file:"
+            ls -l pom.xml
+
+            echo "Starting Maven build:"
+
+            mvn -Dmaven.test.failure.ignore=true clean install
+        '''
+
+        echo 'Maven Compilation completed'
+    }
 
     }
 }
