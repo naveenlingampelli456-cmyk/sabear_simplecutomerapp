@@ -9,7 +9,7 @@ pipeline {
     environment {
         SONAR_SERVER = 'SonarQube-Server'
 
-        NEXUS_URL = 'http://44.212.1.131:8081/'
+        NEXUS_URL = '44.212.1.131:8081'
         NEXUS_REPO = 'maven-releases'
 
         GROUP_ID = 'com.javatpoint'
