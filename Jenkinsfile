@@ -1,61 +1,128 @@
 pipeline {
-    agent any 
-    tools {
-    maven "MVN_HOME"
-}
 
-    options {
-        skipDefaultCheckout(true)
+    agent any
+
+    tools {
+        maven 'MVN_HOME'
+    }
+
+    environment {
+        SONAR_SERVER = 'SonarQube-Server'
+
+        NEXUS_URL = 'http://44.212.1.131:8081/'
+        NEXUS_REPO = 'maven-releases'
+
+        GROUP_ID = 'com.javatpoint'
+        ARTIFACT_ID = 'SimpleCustomerApp'
+        APP_VERSION = 'YOUR_POM_VERSION'
+
+        WAR_FILE = 'target/SimpleCustomerApp.war'
+
+        TOMCAT_USER = 'deployuser'
+        TOMCAT_HOST = '172.31.40.154'
+        TOMCAT_PATH = '/opt/tomcat/webapps/YOUR_APPLICATION.war'
     }
 
     stages {
 
         stage('Git Clone') {
             steps {
-                echo 'Starting Git Clone Stage'
+                git branch: 'feature-1.1',
+                    url: 'https://github.com/betawins/sabear_simplecutomerapp.git'
 
-                checkout scm
-
-                echo 'Git checkout completed successfully'
-
-                sh '''
-                    echo "Workspace:"
-                    pwd
-
-                    echo "Repository URL:"
-                    git remote get-url origin
-
-                    echo "Latest commit:"
-                    git log -1 --oneline
-
-                    echo "Branch containing checked-out commit:"
-                    git branch -r --contains HEAD
-
-                    echo "Repository files:"
-                    ls -la
-                '''
+                echo 'Source code cloned successfully'
             }
         }
-        stage("Maven compilation") {
+
+        stage('Maven Compilation') {
             steps {
-        echo 'Starting Maven Compilation'
+                 sh 'mvn clean package -DBUILD_NUMBER=${BUILD_NUMBER}'
 
-        sh '''
-            echo "Checking Maven version:"
-            mvn -version
+                 sh 'ls -lh target/SimpleCustomerApp.war'
 
-            echo "Checking Maven project file:"
-            ls -l pom.xml
+                 archiveArtifacts artifacts: 'target/*.war',
+                         fingerprint: true
+                }
+        }
 
-            echo "Starting Maven build:"
+        stage('SonarQube Integration') {
+            steps {
+                withSonarQubeEnv("${SONAR_SERVER}") {
+                    sh '''
+                        mvn sonar:sonar \
+                        -Dsonar.projectKey=sabear-simplecutomerapp \
+                        -Dsonar.projectName=sabear-simplecutomerapp
+                    '''
+                }
+            }
+        }
 
-            mvn -Dmaven.test.failure.ignore=true clean install
-        '''
+        stage('Nexus Artifactory') {
+            steps {
+                nexusArtifactUploader(
+                    nexusVersion: 'nexus3',
+                    protocol: 'http',
+                    nexusUrl: "${NEXUS_URL}",
+                    groupId: "${GROUP_ID}",
+                    artifactId: "${ARTIFACT_ID}",
+                    version: "${env.BUILD_NUMBER}-SNAPSHOT",
+                    repository: "${NEXUS_REPO}",
+                    credentialsId: 'nexus-credentials',
+                    artifacts: [[
+                        artifactId: "${ARTIFACT_ID}",
+                        classifier: '',
+                        file: "${WAR_FILE}",
+                        type: 'war'
+                    ]]
+                )
 
-        echo 'Maven Compilation completed'
+                echo 'Artifact uploaded to Nexus'
+            }
+        }
+
+        stage('Slack Notification') {
+            steps {
+                slackSend(
+                    channel: 'jenkins-alerts',
+                    color: 'good',
+                    message: "Build SUCCESS: ${env.JOB_NAME} - Build #${env.BUILD_NUMBER}"
+                )
+            }
+        }
+
+        stage('Deploy On Tomcat') {
+            steps {
+                sshagent(credentials: ['tomcat-ssh-key']) {
+                    sh """
+                        scp ${WAR_FILE} \
+                        ${TOMCAT_USER}@${TOMCAT_HOST}:${TOMCAT_PATH}
+                    """
+                }
+
+                echo 'Application deployed to Tomcat'
+            }
+        }
     }
 
+    post {
+        success {
+            slackSend(
+                color: 'good',
+                message: "Pipeline SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+            )
+        }
+
+        failure {
+            slackSend(
+                color: 'danger',
+                message: "Pipeline FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+            )
+        }
+
+        always {
+            echo 'Pipeline execution completed'
+            deleteDir()
+        }
     }
 }
 
-}

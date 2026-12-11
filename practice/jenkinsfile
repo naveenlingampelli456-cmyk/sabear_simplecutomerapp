@@ -1,0 +1,223 @@
+
+pipeline {
+
+    agent {
+        label 'AGENT-1'
+    }
+
+    tools {
+        maven 'MVN_HOME'
+    }
+
+    environment {
+        SONAR_PROJECT = 'Hiring-APP'
+        NEXUS_URL = '172.31.87.45:8081'
+        TOMCAT_HOST = '172.31.40.154'
+        TOMCAT_USER = 'deployuser'
+        APP_NAME = 'hiring'
+    }
+
+    parameters {
+
+    // 1. String Parameter
+    string(
+        name: 'GIT_BRANCH',
+        defaultValue: 'main',
+        description: 'Git branch to build'
+    )
+
+    // 2. Text Parameter
+    text(
+        name: 'RELEASE_NOTES',
+        defaultValue: 'Initial hiring application release',
+        description: 'Enter release notes'
+    )
+
+    // 3. Boolean Parameter
+    booleanParam(
+        name: 'RUN_TESTS',
+        defaultValue: true,
+        description: 'Run unit tests'
+    )
+
+    // 4. Choice Parameter
+    choice(
+        name: 'ENVIRONMENT',
+        choices: ['dev', 'qa', 'prod'],
+        description: 'Select deployment environment'
+    )
+
+    // 5. Password Parameter
+    password(
+        name: 'APP_PASSWORD',
+        defaultValue: '',
+        description: 'Application password'
+    )
+
+    // 6. File Parameter
+    file(
+        name: 'CONFIG_FILE',
+        description: 'Upload application configuration file'
+    )
+
+    // 7. Run Parameter
+    run(
+        name: 'PREVIOUS_BUILD',
+        projectName: 'Hiring-App',
+        description: 'Select previous Jenkins build'
+    )
+
+    // 8. Credentials Parameter
+    credentials(
+        name: 'DEPLOY_CREDENTIALS',
+        defaultValue: 'tomcat-ssh-key',
+        description: 'Select deployment credentials'
+    )
+}
+
+    stages {
+
+        stage('Git Checkout') {
+            steps {
+                git branch: "${params.GIT_BRANCH}",
+                    url: 'https://github.com/betawins/hiring-app.git'
+            }
+        }
+
+        stage('Maven Build') {
+            steps {
+                sh 'mvn clean package -DskipTests'
+                sh 'ls -lh target/hiring.war'
+            }
+        }
+
+        stage('Parallel Execution') {
+            parallel {
+
+                stage('Unit Testing') {
+                    when {
+                        expression { params.RUN_TESTS }
+                    }
+                    steps {
+                        sh 'mvn test'
+                    }
+                }
+
+                stage('SonarQube Analysis') {
+                    when {
+                        expression { params.RUN_SONAR }
+                    }
+                    steps {
+                        withSonarQubeEnv('SonarQube-Server') {
+                            sh '''
+                                mvn sonar:sonar \
+                                -Dsonar.projectKey=Hiring-APP \
+                                -Dsonar.projectName=hiring-app
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Nexus Upload') {
+            when {
+                expression { params.UPLOAD_NEXUS }
+            }
+            steps {
+                nexusArtifactUploader(
+                    nexusVersion: 'nexus3',
+                    protocol: 'http',
+                    nexusUrl: "${NEXUS_URL}",
+                    groupId: 'in.javahome',
+                    artifactId: 'hiring',
+                    version: "${params.APP_VERSION}",
+                    repository: 'maven-releases',
+                    credentialsId: 'nexus-credentials',
+                    artifacts: [[
+                        artifactId: 'hiring',
+                        classifier: '',
+                        file: 'target/hiring.war',
+                        type: 'war'
+                    ]]
+                )
+            }
+        }
+
+        stage('Pre-Deployment Check') {
+            when {
+                expression {
+                    params.DEPLOY &&
+                    params.DEPLOYMENT_TYPE == 'STANDARD'
+                }
+            }
+            steps {
+                sh """
+                    test -s target/hiring.war
+                    nc -zv ${TOMCAT_HOST} 22
+                """
+            }
+        }
+
+        stage('Deploy on Tomcat') {
+            when {
+                expression {
+                    params.DEPLOY &&
+                    params.DEPLOYMENT_TYPE == 'STANDARD'
+                }
+            }
+            steps {
+                sshagent(credentials: ['tomcat-ssh-key']) {
+                    sh """
+                        scp target/hiring.war \
+                        ${TOMCAT_USER}@${TOMCAT_HOST}:/opt/tomcat/webapps/hiring.war
+                    """
+                }
+            }
+        }
+
+        stage('Post-Deployment Validation') {
+            when {
+                expression {
+                    params.DEPLOY &&
+                    params.DEPLOYMENT_TYPE == 'STANDARD'
+                }
+            }
+            steps {
+                sh '''
+                    sleep 15
+                    curl -f --retry 5 --retry-delay 5 \
+                    --retry-connrefused \
+                    http://98.91.202.33:8080/hiring/
+                '''
+            }
+        }
+
+        stage('Dry Run') {
+            when {
+                expression {
+                    params.DEPLOY &&
+                    params.DEPLOYMENT_TYPE == 'DRY_RUN'
+                }
+            }
+            steps {
+                echo 'DRY RUN: Deployment skipped'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline executed successfully'
+        }
+
+        failure {
+            echo 'Pipeline failed'
+        }
+
+        always {
+            echo 'Cleaning workspace'
+            deleteDir()
+        }
+    }
+}
