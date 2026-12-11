@@ -16,7 +16,7 @@ pipeline {
         ARTIFACT_ID = 'SimpleCustomerApp'
         APP_VERSION = 'YOUR_POM_VERSION'
 
-        WAR_FILE = 'target/SimpleCustomerApp.war'
+        WAR_FILE = 'target/SimpleCustomerApp-1.0-SNAPSHOT.war'
 
         TOMCAT_USER = 'deployuser'
         TOMCAT_HOST = '172.31.40.154'
