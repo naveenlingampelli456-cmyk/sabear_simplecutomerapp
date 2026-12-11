@@ -28,7 +28,7 @@ pipeline {
         stage('Git Clone') {
             steps {
                 git branch: 'feature-1.1',
-                    url: 'https://github.com/betawins/sabear_simplecutomerapp.git'
+                    url: 'https://github.com/naveenlingampelli456-cmyk/sabear_simplecutomerapp.git'
 
                 echo 'Source code cloned successfully'
             }
