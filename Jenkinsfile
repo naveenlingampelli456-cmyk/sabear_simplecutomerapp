@@ -47,13 +47,13 @@ pipeline {
 
         stage('SonarQube Integration') {
             steps {
-                withSonarQubeEnv("${SONAR_SERVER}") {
-                    sh '''
-                        mvn sonar:sonar \
-                        -Dsonar.projectKey=sabear-simplecutomerapp \
-                        -Dsonar.projectName=sabear-simplecutomerapp
-                    '''
-                }
+                  withSonarQubeEnv('SonarQube-Server') {
+                sh '''
+                mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+                -Dsonar.projectKey=sabear_simplecutomerapp \
+                -Dsonar.projectName=sabear_simplecutomerapp
+                '''
+                 }
             }
         }
 
