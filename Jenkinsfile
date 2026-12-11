@@ -38,7 +38,7 @@ pipeline {
             steps {
                  sh 'mvn clean package -DBUILD_NUMBER=${BUILD_NUMBER}'
 
-                 sh 'ls -lh target/SimpleCustomerApp.war'
+                 sh 'target/SimpleCustomerApp-1.0-SNAPSHOT.war'
 
                  archiveArtifacts artifacts: 'target/*.war',
                          fingerprint: true
