@@ -64,9 +64,8 @@ pipeline {
                     protocol: 'http',
                     nexusUrl: "${NEXUS_URL}",
                     groupId: "${GROUP_ID}",
-                    artifactId: "${ARTIFACT_ID}",
                     version: "${env.BUILD_NUMBER}-SNAPSHOT",
-                    repository: "${NEXUS_REPO}",
+                    repository: 'maven-snapshots',
                     credentialsId: 'nexus-credentials',
                     artifacts: [[
                         artifactId: "${ARTIFACT_ID}",
